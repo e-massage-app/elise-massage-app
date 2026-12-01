@@ -662,6 +662,8 @@ window.PrestationDuplication = {
       bonCadeauId: document.getElementById('prestation-moyen-paiement').value === 'Bon cadeau'
         ? (document.getElementById('prestation-bon-cadeau')?.value || null)
         : null,
+      // v1.5.0.0 : bon « montant » : part du bon et moyen du reste
+      ...(document.getElementById('prestation-moyen-paiement').value === 'Bon cadeau' ? lireReglementBon() : {}),
       notes: document.getElementById('prestation-notes').value,
       adresseMassage: document.getElementById('prestation-adresse-massage').value,
       distanceKm: parseFloat(document.getElementById('prestation-distance').value) || 0,
@@ -5328,6 +5330,51 @@ window.populateCanalDropdown = populateCanalDropdown;
 
 // ===== BONS CADEAUX - MODALES =====
 
+// v1.5.0.0 : la nature du bon (un soin, un montant, un abonnement) et ses seances, dans les fenetres
+// « Nouveau bon » et « Modifier ». Un abonnement : un massage par mois, 6 mois pour commencer + sa duree.
+function champsNatureBon(bon) {
+  const nature = (bon && bon.nature) || 'soin';
+  const seances = (bon && bon.seances) || 3;
+  const option = (v, libelle) => `<option value="${v}" ${nature === v ? 'selected' : ''}>${libelle}</option>`;
+  return `
+      <div class="form-row">
+        <div class="form-group">
+          <label>Type de bon *</label>
+          <select id="bon-cadeau-nature" onchange="changerNatureBon()">
+            ${option('soin', '💆 Un soin')}
+            ${option('montant', '💶 Un montant')}
+            ${option('abonnement', '📅 Un abonnement')}
+          </select>
+          <small style="color: #666;">Montant : utilisable en plusieurs fois. Abonnement : une séance par mois.</small>
+        </div>
+        <div class="form-group" id="bon-cadeau-seances-groupe" ${nature === 'abonnement' ? '' : 'hidden'}>
+          <label>Nombre de séances</label>
+          <select id="bon-cadeau-seances" onchange="updateBonExpirationPreview()">
+            ${[3, 6, 9].map(n => `<option value="${n}" ${Number(seances) === n ? 'selected' : ''}>${n} séances (${n} mois)</option>`).join('')}
+          </select>
+        </div>
+      </div>`;
+}
+
+window.changerNatureBon = function() {
+  const abonnement = document.getElementById('bon-cadeau-nature')?.value === 'abonnement';
+  const groupe = document.getElementById('bon-cadeau-seances-groupe');
+  if (groupe) groupe.hidden = !abonnement;
+  updateBonExpirationPreview();
+};
+
+/** Nature, seances et fin du bon d'apres la fenetre (abonnement : validite + sa duree). */
+function natureBonDuFormulaire(dateDebut) {
+  const nature = document.getElementById('bon-cadeau-nature')?.value || 'soin';
+  const seances = nature === 'abonnement' ? Number(document.getElementById('bon-cadeau-seances')?.value) || 3 : null;
+  const validite = DataManager.getValiditeBonsCadeauxMois();
+  return {
+    nature, seances,
+    debutAvant: nature === 'abonnement' ? BonsCadeaux.ajouterMois(dateDebut, validite) : null,
+    dateExpiration: BonsCadeaux.ajouterMois(dateDebut, validite + (seances || 0))
+  };
+}
+
 function showAddBonCadeauModal() {
   console.log('🎁 showAddBonCadeauModal appelée');
 
@@ -5339,6 +5386,7 @@ function showAddBonCadeauModal() {
     <h3>🎁 Nouveau bon cadeau</h3>
     <form id="bon-cadeau-form">
       <input type="hidden" id="bon-cadeau-id">
+${champsNatureBon(null)}
 
       <div class="form-group">
         <label>Description du massage / prestation *</label>
@@ -5488,6 +5536,7 @@ function showEditBonCadeauModal(bonId) {
     <h3>🎁 Modifier le bon cadeau</h3>
     <form id="bon-cadeau-form">
       <input type="hidden" id="bon-cadeau-id" value="${bon.id}">
+${champsNatureBon(bon)}
 
       <div class="form-group">
         <label>Description du massage / prestation *</label>
@@ -5660,6 +5709,8 @@ function showBonCadeauDetailsModal(bonId) {
       `;
     }
   }
+  // v1.5.0.0 : abonnement ou bon « montant » : compteur / solde et toutes les utilisations
+  if (typeof window.genererSuiviBonCadeau === 'function') prestationInfo += window.genererSuiviBonCadeau(bon, appData);
 
   const modalHTML = `
     <h3>🎁 Détails du bon cadeau</h3>
@@ -5895,10 +5946,14 @@ window.syncBonDateAchatToDebut = function() {
 window.updateBonExpirationPreview = function() {
   const dateDebut = document.getElementById('bon-cadeau-date-debut').value;
   if (dateDebut) {
-    const dateExpiration = DataManager.calculerDateExpiration(dateDebut);
+    // v1.5.0.0 : un abonnement se commence dans le delai de validite, puis court sa duree
+    const { debutAvant, dateExpiration } = natureBonDuFormulaire(dateDebut);
+    const lisible = d => new Date(d).toLocaleDateString('fr-FR');
     const preview = document.getElementById('bon-expiration-preview');
     if (preview) {
-      preview.innerHTML = `📅 Expire le : <strong>${new Date(dateExpiration).toLocaleDateString('fr-FR')}</strong>`;
+      preview.innerHTML = debutAvant
+        ? `📅 À commencer avant le <strong>${lisible(debutAvant)}</strong> · fin du bon le <strong>${lisible(dateExpiration)}</strong>`
+        : `📅 Expire le : <strong>${lisible(dateExpiration)}</strong>`;
     }
   }
 };
@@ -5924,7 +5979,8 @@ async function _handleBonCadeauFormSubmitInner() {
     moyenPaiement: document.getElementById('bon-cadeau-moyen-paiement').value,
     dateAchat: dateAchat,
     dateDebut: dateDebut,
-    dateExpiration: DataManager.calculerDateExpiration(dateDebut),
+    // v1.5.0.0 : nature, seances et fin (abonnement : validite + sa duree)
+    ...(({ nature, seances, dateExpiration }) => ({ nature, seances, dateExpiration }))(natureBonDuFormulaire(dateDebut)),
     acheteurNom: document.getElementById('bon-cadeau-acheteur-search').value,
     acheteurClientId: document.getElementById('bon-cadeau-acheteur-client-id').value || null,
     acheteurTelephone: document.getElementById('bon-cadeau-acheteur-telephone').value,
@@ -5972,8 +6028,10 @@ function showAttribuerRdvBonCadeauModal(bonId) {
     return;
   }
 
-  // Si le bon est déjà utilisé
-  if (bon.statut === 'utilise') {
+  // Si le bon est déjà utilisé (v1.5.0.0 : plus aucune seance ni aucun solde ; un abonnement planifie
+  // plusieurs RDV, un par seance)
+  const etatBon = BonsCadeaux.etatDuBon(bon, DataManager.getAppData().prestations);
+  if (bon.statut === 'utilise' || etatBon.epuise) {
     alert('Ce bon cadeau a déjà été utilisé.');
     return;
   }
@@ -6016,6 +6074,7 @@ function showAttribuerRdvBonCadeauModal(bonId) {
         <div>
           <strong>🎁 ${bon.description || 'Bon cadeau'}</strong>
           <div style="font-size: 1.3rem; font-weight: 700; color: var(--beige-dore); margin-top: 0.25rem;">${bon.montant.toFixed(2)} €</div>
+          ${etatBon.nature !== 'soin' ? `<div style="font-size: 0.85rem; font-weight: 600; color: #8a5a2e;">${BonsCadeaux.resumeDuBon(bon, DataManager.getAppData().prestations)}</div>` : ''}
         </div>
         <div style="text-align: right; font-size: 0.85rem; color: var(--text-light);">
           <div>Expire le : ${DataManager.formatDate(bon.dateExpiration)}</div>
@@ -6238,8 +6297,11 @@ function populateBonsCadeauxSelector(selectedBonId = null) {
   // Récupérer le client sélectionné si disponible
   const clientId = document.getElementById('prestation-client')?.value;
 
-  // Récupérer les bons actifs
-  const bonsActifs = DataManager.getBonsCadeauxActifs();
+  // Récupérer les bons actifs (v1.5.0.0 : sauf ceux qui n'ont plus de seance ni de solde ; le bon deja
+  // lie a la prestation reste propose)
+  const prestations = DataManager.getAppData().prestations || [];
+  const bonsActifs = DataManager.getBonsCadeauxActifs()
+    .filter(bon => bon.id === selectedBonId || !BonsCadeaux.etatDuBon(bon, prestations).epuise);
 
   select.innerHTML = '<option value="">-- Sélectionnez un bon --</option>';
 
@@ -6263,7 +6325,7 @@ function populateBonsCadeauxSelector(selectedBonId = null) {
 
     select.innerHTML += `
       <option value="${bon.id}" ${isSelected}>
-        🎁 ${bon.description} (${bon.montant}€)${beneficiaireInfo}${expirationWarning}
+        🎁 ${bon.description} (${(bon.nature || 'soin') === 'soin' ? `${bon.montant}€` : BonsCadeaux.resumeDuBon(bon, prestations)})${beneficiaireInfo}${expirationWarning}
       </option>
     `;
   });
@@ -6286,19 +6348,30 @@ function fillFromBonCadeau() {
 
   // v1.1.0.0 : prix 0 (et non plus le montant du bon) : la carte a ete encaissee
   // a sa vente. Le montant reste affiche dans l'encart d'info ci-dessous.
+  // v1.5.0.0 : un bon « montant » paie le VRAI prix, dans la limite de son solde (reglement ci-dessous)
+  const nature = bon.nature || 'soin';
   if (prixInput) {
-    prixInput.value = '0';
+    if (nature === 'montant') {
+      if (prixInput.value === '0' || prixInput.value === '') updatePrixFromSoin('prestation');
+    } else {
+      prixInput.value = '0';
+    }
   }
 
   // Afficher les infos du bon
   if (infoContainer) {
     const joursRestants = Math.ceil((new Date(bon.dateExpiration) - new Date()) / (1000 * 60 * 60 * 24));
+    const prestations = DataManager.getAppData().prestations || [];
+    const etat = BonsCadeaux.etatDuBon(bon, prestations.filter(p => p.id !== DataManager.getEditingId()));
+    const suivi = nature === 'abonnement'
+      ? `📅 Abonnement : séance ${etat.seancesUtilisees + 1} sur ${etat.seances}<br>`
+      : nature === 'montant' ? `💶 Solde du bon : ${etat.solde} € sur ${etat.montant} €<br>` : '';
 
     let infoHtml = `
       <div style="background: #e8f5e9; padding: 0.75rem; border-radius: 6px; margin-top: 0.5rem;">
         <strong>🎁 ${bon.description}</strong><br>
         <small>
-          💰 Montant: ${bon.montant}€<br>
+          ${suivi || `💰 Montant: ${bon.montant}€<br>`}
           ${bon.acheteurNom ? `👤 Offert par: ${bon.acheteurNom}<br>` : ''}
           ${bon.beneficiaireNom ? `🎁 Pour: ${bon.beneficiaireNom}<br>` : ''}
           📅 Expire dans ${joursRestants} jour(s)
@@ -6306,7 +6379,8 @@ function fillFromBonCadeau() {
         </small>
       </div>
     `;
-    infoContainer.innerHTML = infoHtml;
+    infoContainer.innerHTML = infoHtml + (nature === 'montant' ? blocReglementBon() : '');
+    if (nature === 'montant') majReglementBon();
   }
 
   // Si le bon a un bénéficiaire avec clientId, le sélectionner automatiquement
@@ -6324,6 +6398,72 @@ function fillFromBonCadeau() {
   }
 }
 
+// ===== v1.5.0.0 : reglement avec un bon « montant » (part du bon + reste paye autrement) =====
+// Le bon paie au plus son solde (propose : le plus petit du prix et du solde, modifiable) ; le reste
+// se paie avec un autre moyen, compte dans les encaissements (Encaissements.complementDe).
+function blocReglementBon() {
+  return `
+    <div id="bon-reglement" style="margin-top: 0.5rem; padding: 0.75rem; border: 1px solid #eadfd2; border-radius: 6px; background: #faf6f1;">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="prestation-montant-bon">Payé avec le bon (€)</label>
+          <input type="number" id="prestation-montant-bon" step="0.01" min="0" oninput="majReglementBon(true)">
+        </div>
+        <div class="form-group" id="bon-complement-groupe">
+          <label for="prestation-moyen-complement">Reste à payer : <strong id="bon-complement-montant">0 €</strong></label>
+          <select id="prestation-moyen-complement">
+            <option value="Carte bleue">💳 Carte bleue</option>
+            <option value="Liquide">💵 Liquide</option>
+            <option value="Virement">🏦 Virement</option>
+            <option value="Chèque">📝 Chèque</option>
+          </select>
+        </div>
+      </div>
+      <small id="bon-reglement-aide" style="color: #8a5a2e;"></small>
+    </div>`;
+}
+
+/** Recalcule la part du bon et le reste (manuel = Elise a tape la part du bon elle-meme). */
+function majReglementBon(manuel = false) {
+  const bon = DataManager.getBonCadeauById(document.getElementById('prestation-bon-cadeau')?.value
+    || document.getElementById('prestation-bon-cadeau-id')?.value);
+  const champ = document.getElementById('prestation-montant-bon');
+  if (!bon || !champ) return;
+  const prestations = DataManager.getAppData().prestations || [];
+  const prix = parseFloat(document.getElementById('prestation-prix')?.value) || 0;
+  const propose = BonsCadeaux.reglementAvecBon(bon, prestations, prix, DataManager.getEditingId());
+  const solde = BonsCadeaux.etatDuBon(bon, prestations.filter(p => p.id !== DataManager.getEditingId())).solde;
+  let part = manuel ? parseFloat(champ.value) || 0 : propose.montantBon;
+  part = Math.max(0, Math.min(part, prix, solde));
+  if (!manuel || parseFloat(champ.value) !== part) champ.value = String(part);
+  const reste = Math.round((prix - part) * 100) / 100;
+  document.getElementById('bon-complement-montant').textContent = `${reste} €`;
+  document.getElementById('bon-complement-groupe').style.visibility = reste > 0 ? 'visible' : 'hidden';
+  document.getElementById('bon-reglement-aide').textContent = reste > 0
+    ? `Le bon couvre ${part} € ; ${reste} € à encaisser en plus.`
+    : `Le bon couvre tout. Il restera ${Math.round((solde - part) * 100) / 100} € sur le bon.`;
+}
+
+/** Ce que la fenetre dit du reglement avec un bon « montant » (undefined : pas de bon montant). */
+function lireReglementBon() {
+  const champ = document.getElementById('prestation-montant-bon');
+  if (!champ) return {};
+  const prix = parseFloat(document.getElementById('prestation-prix')?.value) || 0;
+  const montantBon = parseFloat(champ.value) || 0;
+  return {
+    montantBon,
+    moyenComplement: prix - montantBon > 0 ? document.getElementById('prestation-moyen-complement')?.value || null : null
+  };
+}
+
+// Le prix change : la part du bon et le reste suivent
+document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'prestation-prix' && document.getElementById('prestation-montant-bon')) majReglementBon();
+});
+
+window.majReglementBon = majReglementBon;
+window.lireReglementBon = lireReglementBon;
+window.blocReglementBon = blocReglementBon;
 window.toggleBonCadeauSelector = toggleBonCadeauSelector;
 window.populateBonsCadeauxSelector = populateBonsCadeauxSelector;
 window.fillFromBonCadeau = fillFromBonCadeau;

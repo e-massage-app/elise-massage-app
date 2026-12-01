@@ -38,15 +38,19 @@ Epaules, dos & nuque 45 min : 3 mois 160 (180), 6 mois 310 (360), 9 mois 450 (54
 - [x] Essai valide par Jordan ; bon d'abonnement = « Abonnement a commencer avant le ... » sous « Evadez-vous »
       (pas de « Expire le ») ; EN LIGNE le 2026-12-01 : fonction carte-cadeau v9, site a4c8b63, logiciel v1.4.3.0
 
-## Etape 2 : le compteur et le solde dans le logiciel (v1.5.0.0)
+## Etape 2 : le compteur et le solde dans le logiciel (v1.5.0.0) : FAIT le 2026-12-01
 
-- [ ] Regles pures testees (`js/core/bons-cadeaux.js`) : seances utilisees / restantes, solde, statut
-- [ ] Bons cadeaux : « 2 seances sur 6 », « Reste 50 EUR » sur chaque bon ; fiche du bon : la liste des
-      seances / utilisations (date, soin)
-- [ ] Prestation reglee par bon : la liste ne propose que les bons utilisables, avec ce qu'il reste ;
-      bon « montant » : part payee avec le bon (proposee = le plus petit du prix et du solde) + moyen du
-      complement
-- [ ] « Attribuer un RDV » et « Marquer utilise » : coherents avec plusieurs seances
-- [ ] Encaissements, Gestion, Analytics : complement compte ; tests ; `tests/apercu-app.html`
-- [ ] Bon a creer dans le logiciel (vente en cabine) : choix de la nature (soin / montant / abonnement)
-- [ ] Version 1.5.0.0 (package.json, index.html x2, estampiller, sw.js, CLAUDE.md)
+- [x] Regles pures testees (`js/core/bons-cadeaux.js`) : etatDuBon, statutApresUtilisation (recalcule depuis les
+      prestations seules), reglementAvecBon, resumeDuBon, valeurRestante
+- [x] Services : createPrestation (montantBon / moyenComplement gardes a la modification), utiliserBonCadeau,
+      libererBonsCadeauxDe et recalculerStatutBon (statut d'apres les prestations), bons utilisables = non epuises
+- [x] Encaissements : `complementDe` (source 'complement-bon'), repartition par groupe ; « A honorer » = valeur restante
+- [x] Ecrans : carte du bon (pastilles / barre + liste des utilisations, plusieurs RDV), fiche du bon, liste des bons
+      dans la prestation (ce qu'il reste), encart « Paye avec le bon / Reste a payer + moyen » (nouvelle prestation
+      et RDV transforme), Attribuer un RDV tant qu'il reste une seance, nature + seances dans Nouveau / Modifier,
+      tableau des prestations (valeur de la seance, pas tout le bon)
+- [x] Tests : tests/services-bons-multiples.test.js + regles ; apercu-app.html (abonnement 2/6, bon 200 reste 50)
+- [x] Captures pour Elise : Bureau, dossier « Simulation bons cadeaux v1.5 »
+- Limites connues : rembourser un bon deja en partie utilise retire tout son montant des encaissements (rare ;
+  a voir avec Elise si le cas arrive). La fonction carte-cadeau (v9) embarque l'ancien bons-cadeaux.js : sans
+  effet (elle n'utilise que ajouterMois / ficheDuNom) ; la redeployer a la prochaine modification.

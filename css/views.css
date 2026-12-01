@@ -2065,6 +2065,32 @@
   border-left: 3px solid #28a745;
 }
 
+/* v1.5.0.0 : suivi d'un abonnement (pastilles) ou d'un bon « montant » (barre de solde) */
+.bon-suivi {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  background: #faf6f1;
+  border: 1px solid #eadfd2;
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+.bon-suivi__tete { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
+.bon-suivi__tete span { font-weight: 600; color: #8a5a2e; }
+.bon-suivi__pastilles { display: flex; gap: 0.3rem; margin: 0.5rem 0 0.4rem; }
+.bon-suivi__pastilles span {
+  flex: 1;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: #eadfd2;
+}
+.bon-suivi__pastilles span.faite { background: var(--beige-dore); }
+.bon-suivi__barre { height: 0.55rem; margin: 0.5rem 0 0.4rem; border-radius: 999px; background: #eadfd2; overflow: hidden; }
+.bon-suivi__barre span { display: block; height: 100%; background: var(--beige-dore); border-radius: 999px; }
+.bon-suivi__liste { margin: 0.3rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.25rem; }
+.bon-suivi__liste li { display: grid; grid-template-columns: auto 1fr; gap: 0 0.5rem; color: #555; }
+.bon-suivi__liste li span:last-child { grid-column: 2; color: #777; font-size: 0.78rem; }
+.bon-suivi__vide { margin: 0.2rem 0 0; color: #888; font-style: italic; }
+
 /* Indication force expiration */
 .bon-force-info {
   margin-top: 0.5rem;

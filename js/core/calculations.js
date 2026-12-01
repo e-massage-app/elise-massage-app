@@ -14,7 +14,8 @@ function jourLocal(d) {
 function repartirEncaissementsParGroupe(lignes) {
   const parGroupe = {};
   lignes.forEach(l => {
-    if (l.source !== 'prestation' && l.source !== 'tips-bon') return;
+    // v1.5.0.0 : 'complement-bon' = reste paye en plus d'un bon « montant »
+    if (l.source !== 'prestation' && l.source !== 'tips-bon' && l.source !== 'complement-bon') return;
     const g = getGroupeNameForPrestation(l.ref);
     parGroupe[g] = (parGroupe[g] || 0) + l.montant;
   });

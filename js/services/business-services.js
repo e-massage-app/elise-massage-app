@@ -176,7 +176,15 @@ async function createPrestation(formData) {
     distanceKm: formData.distanceKm || 0,
     fraisDeplacement: formData.fraisDeplacement || 0,
     moyenPaiement: formData.moyenPaiement || '',
-    bonCadeauId: bonCadeauId
+    bonCadeauId: bonCadeauId,
+    // v1.5.0.0 : bon « montant » : part payee avec le bon + moyen du reste. Le formulaire de
+    // modification ne les connait pas : on garde ceux de la prestation.
+    montantBon: !bonCadeauId ? null
+      : formData.montantBon !== undefined ? formData.montantBon
+      : (existante && existante.bonCadeauId === bonCadeauId ? existante.montantBon ?? null : null),
+    moyenComplement: !bonCadeauId ? null
+      : formData.moyenComplement !== undefined ? formData.moyenComplement
+      : (existante && existante.bonCadeauId === bonCadeauId ? existante.moyenComplement || null : null)
   };
 
   if (isEdit) {
@@ -189,6 +197,9 @@ async function createPrestation(formData) {
     // saisie corrigee) : la cliente n'est pas venue avec cette carte.
     if (Encaissements.estPayeeParBonCadeau(avant) && !Encaissements.estPayeeParBonCadeau(prestation)) {
       await libererBonsCadeauxDe(avant);
+    } else if (prestation.bonCadeauId) {
+      // v1.5.0.0 : prix ou part du bon modifies : le solde (ou le compteur) du bon suit
+      await recalculerStatutBon(prestation.bonCadeauId);
     }
   } else {
     if (!(await _persist('prestations', 'insert', prestation, DataManager.mapPrestationToDb))) return null;
@@ -513,11 +524,20 @@ async function updateBonCadeau(bonData) {
     montant: bonData.montant,
     moyenPaiement: bonData.moyenPaiement,
     notes: bonData.notes,
+    // v1.5.0.0 : la fenetre propose la nature du bon (soin, montant, abonnement)
+    nature: bonData.nature || existingBon.nature || 'soin',
+    seances: bonData.nature ? (bonData.seances ?? null) : (existingBon.seances ?? null),
     updatedAt: new Date().toISOString()
   };
   // v1.2.0.0 : statut recalcule depuis la nouvelle date de fin : prolonger une
   // carte expiree la rend de nouveau active (utilisee / remboursee : inchange).
   maj.statut = BonsCadeaux.statutEffectif(maj, jourLocal(new Date()));
+  // v1.5.0.0 : plus (ou moins) de seances, autre montant : le bon peut redevenir utilisable, ou etre epuise
+  // (un bon marque « utilise » a la main, sans prestation liee, le reste)
+  if (maj.statut !== 'rembourse' && maj.statut !== 'expire'
+      && BonsCadeaux.utilisationsDuBon(maj, appData.prestations).length > 0) {
+    maj.statut = BonsCadeaux.statutApresUtilisation(maj, appData.prestations);
+  }
 
   if (!(await _persist('bons_cadeaux', 'update', maj, DataManager.mapBonCadeauToDb))) return null;
   appData.bonsCadeaux[index] = maj;
@@ -576,20 +596,35 @@ async function forcerUtilisationBonExpire(bonId) {
 // vers un autre moyen de paiement, la carte redevient active. On ne touche
 // qu'aux cartes liees a CETTE prestation (lien porte par la prestation, ou par
 // la carte pour les prestations d'avant la v1.1.0.0).
+// v1.5.0.0 : un bon peut servir plusieurs fois (abonnement, bon « montant ») : son statut se RECALCULE
+// depuis les prestations qui restent (BonsCadeaux.statutApresUtilisation) au lieu de repasser « actif ».
 async function libererBonsCadeauxDe(prestation) {
   const appData = DataManager.getAppData();
   const bons = (appData.bonsCadeaux || []).filter(b =>
-    b.statut === 'utilise' &&
-    (b.id === prestation.bonCadeauId || b.prestationId === prestation.id) &&
-    (!b.prestationId || b.prestationId === prestation.id)
+    b.id === prestation.bonCadeauId || b.prestationId === prestation.id
   );
+  let liberes = 0;
   for (const bon of bons) {
-    bon.statut = 'actif';
-    bon.prestationId = null;
-    bon.dateUtilisation = null;
+    if (bon.prestationId === prestation.id) bon.prestationId = null;
+    const restantes = (appData.prestations || []).filter(p => p.id !== prestation.id);
+    const statut = BonsCadeaux.statutApresUtilisation(bon, restantes);
+    if (bon.statut === 'utilise' && statut === 'actif') { bon.dateUtilisation = null; liberes++; }
+    bon.statut = statut;
     await _persist('bons_cadeaux', 'update', bon, DataManager.mapBonCadeauToDb);
   }
-  return bons.length;
+  return liberes;
+}
+
+/** v1.5.0.0 : statut du bon d'apres ses prestations (une seance ou une part de solde de plus ou de moins). */
+async function recalculerStatutBon(bonId) {
+  const appData = DataManager.getAppData();
+  const bon = (appData.bonsCadeaux || []).find(b => b.id === bonId);
+  if (!bon || bon.statut === 'rembourse') return false;
+  const statut = BonsCadeaux.statutApresUtilisation(bon, appData.prestations);
+  if (statut === bon.statut) return true;
+  bon.statut = statut;
+  bon.dateUtilisation = statut === 'utilise' ? jourLocal(new Date()) : null;
+  return _persist('bons_cadeaux', 'update', bon, DataManager.mapBonCadeauToDb);
 }
 
 async function utiliserBonCadeau(bonId, prestationId) {
@@ -597,9 +632,11 @@ async function utiliserBonCadeau(bonId, prestationId) {
   const bon = appData.bonsCadeaux.find(b => b.id === bonId);
   if (!bon) return false;
 
-  bon.statut = 'utilise';
-  bon.prestationId = prestationId;
-  bon.dateUtilisation = jourLocal(new Date()); // v1.2.0.0 : jour local, pas UTC
+  // v1.5.0.0 : la prestation est deja enregistree avec bonCadeauId : le compteur / le solde en decoule.
+  // Un bon d'un soin garde son lien direct (prestationId), comme avant.
+  if ((bon.nature || 'soin') === 'soin') bon.prestationId = prestationId;
+  bon.statut = BonsCadeaux.statutApresUtilisation(bon, appData.prestations);
+  bon.dateUtilisation = jourLocal(new Date()); // v1.2.0.0 : jour local, pas UTC (derniere utilisation)
   await _persist('bons_cadeaux', 'update', bon, DataManager.mapBonCadeauToDb);
   return true;
 }
@@ -667,6 +704,7 @@ function getBonsCadeauxUtilisablesPourClient(clientId) {
   // v1.2.0.0 : statut reel du jour (expiration, utilisation forcee comprises)
   return appData.bonsCadeaux.filter(bon => {
     if (DataManager.statutBonCadeau(bon) !== 'actif') return false;
+    if (BonsCadeaux.etatDuBon(bon, appData.prestations).epuise) return false; // v1.5.0.0
     if (bon.beneficiaireClientId && bon.beneficiaireClientId !== clientId) return false;
     return true;
   });
@@ -693,6 +731,7 @@ window.BusinessServices = {
   rembourserBonCadeau,
   forcerUtilisationBonExpire,
   utiliserBonCadeau,
+  recalculerStatutBon,
   marquerBonCadeauUtiliseManuel,
   createClientMinimal,
   getBonsCadeauxUtilisablesPourClient,

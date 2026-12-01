@@ -232,7 +232,10 @@ function mapPrestationFromDb(row) {
     moyenPaiement: row.moyen_paiement,
     bonCadeauId: row.bon_cadeau_id,
     // v1.2.0.0 : RDV dont la prestation est nee (scripts/migration-rdv-id.sql)
-    rdvId: row.rdv_id || null
+    rdvId: row.rdv_id || null,
+    // v1.5.0.0 : part payee avec un bon « montant » et moyen du reste (scripts/migration-bons-seances-solde.sql)
+    montantBon: row.montant_bon ?? null,
+    moyenComplement: row.moyen_complement || null
   };
 }
 
@@ -253,7 +256,9 @@ function mapPrestationToDb(obj) {
     frais_deplacement: obj.fraisDeplacement || null,
     moyen_paiement: obj.moyenPaiement || null,
     bon_cadeau_id: obj.bonCadeauId || null,
-    rdv_id: obj.rdvId || null
+    rdv_id: obj.rdvId || null,
+    montant_bon: obj.bonCadeauId && obj.montantBon != null && obj.montantBon !== '' ? Number(obj.montantBon) : null,
+    moyen_complement: obj.bonCadeauId ? (obj.moyenComplement || null) : null
   };
   if (obj.id) row.id = obj.id;
   return row;
@@ -1332,7 +1337,8 @@ function getMontantBonsCadeauxNonUtilises() {
   if (!appData.bonsCadeaux) return 0;
   return appData.bonsCadeaux
     .filter(bon => statutBonCadeau(bon) === 'actif')
-    .reduce((total, bon) => total + (bon.montant || 0), 0);
+    // v1.5.0.0 : ce qui reste a honorer (solde, seances restantes), pas la valeur d'achat
+    .reduce((total, bon) => total + BonsCadeaux.valeurRestante(bon, appData.prestations), 0);
 }
 
 function getStatistiquesBonsCadeaux() {
@@ -1343,7 +1349,7 @@ function getStatistiquesBonsCadeaux() {
   appData.bonsCadeaux.forEach(bon => {
     stats.montantTotal += bon.montant || 0;
     switch (statutBonCadeau(bon)) {
-      case 'actif': stats.actifs++; stats.montantActifs += bon.montant || 0; break;
+      case 'actif': stats.actifs++; stats.montantActifs += BonsCadeaux.valeurRestante(bon, appData.prestations); break;
       case 'utilise': stats.utilises++; break;
       case 'expire': stats.expires++; break;
       case 'rembourse': stats.rembourses++; break;

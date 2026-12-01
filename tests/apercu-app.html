@@ -27,7 +27,10 @@
     clients: [
       { id: 'id_c1', user_id: U, prenom: 'Camille', nom: 'Exemple', ville: 'Ajaccio', sexe: 'F', canal_acquisition: 'google-ads', tags: [] },
       { id: 'id_c2', user_id: U, prenom: 'Louis', nom: 'Fictif', ville: 'Porto-Vecchio', sexe: 'H', canal_acquisition: 'bouche-a-oreille', tags: [] },
-      { id: 'id_c3', user_id: U, prenom: 'Nina', nom: 'Test', ville: 'Ajaccio', sexe: 'F', canal_acquisition: 'instagram', tags: [] }
+      { id: 'id_c3', user_id: U, prenom: 'Nina', nom: 'Test', ville: 'Ajaccio', sexe: 'F', canal_acquisition: 'instagram', tags: [] },
+      // v1.5.0.0 : une abonnee et la beneficiaire d'un bon « montant »
+      { id: 'id_c4', user_id: U, prenom: 'Sarah', nom: 'Exemple', ville: 'Ajaccio', sexe: 'F', canal_acquisition: 'non-renseigne', tags: [] },
+      { id: 'id_c5', user_id: U, prenom: 'Julie', nom: 'Fictive', ville: 'Ajaccio', sexe: 'F', canal_acquisition: 'non-renseigne', tags: [] }
     ],
     prospects: [{ id: 'id_p1', user_id: U, prenom: 'Prospect', nom: 'Masque', ville: 'Ajaccio' }],
     collaborateurs: [{ id: 'id_k1', user_id: U, prenom: 'Partenaire', nom: 'HeadSpa', tags: ['partenaire'] }],
@@ -35,13 +38,18 @@
       { id: 'id_r1', user_id: U, client_id: 'id_c1', date: j(-13), heure: '10:00', type: 'Massage Signature', duree: 60, statut: 'confirmé', transforme_en_prestation: true },
       { id: 'id_r2', user_id: U, client_id: 'id_c2', date: j(3), heure: '14:00', type: 'Massage Signature', duree: 60, statut: 'confirmé', transforme_en_prestation: false },
       { id: 'id_r3', user_id: U, client_id: 'id_c3', date: j(5), heure: '09:30', type: 'Massage Signature', duree: 60, statut: 'annulé', transforme_en_prestation: false },
-      { id: 'id_r4', user_id: U, client_id: 'id_c3', date: j(8), heure: '11:00', type: 'Massage Signature', duree: 60, statut: 'planifie', transforme_en_prestation: false, bon_cadeau_id: 'id_b1' }
+      { id: 'id_r4', user_id: U, client_id: 'id_c3', date: j(8), heure: '11:00', type: 'Massage Signature', duree: 60, statut: 'planifie', transforme_en_prestation: false, bon_cadeau_id: 'id_b1' },
+      { id: 'id_r5', user_id: U, client_id: 'id_c4', date: j(10), heure: '10:00', type: 'Massage Signature', duree: 60, statut: 'planifie', transforme_en_prestation: false, bon_cadeau_id: 'id_b4' }
     ],
     prestations: [
       { id: 'id_pr1', user_id: U, client_id: 'id_c1', rdv_id: 'id_r1', date: j(-13), heure: '10:00', type: 'Massage Signature', duree: 60, prix: 80, tips: 5, moyen_paiement: 'Liquide', frais_deplacement: 12, distance_km: 20, adresse_massage: 'Domicile' },
       { id: 'id_pr2', user_id: U, client_id: 'id_c2', date: j(-11), heure: '15:00', type: 'Massage Signature', duree: 60, prix: 0, tips: 10, moyen_paiement: 'Bon cadeau', bon_cadeau_id: 'id_b2' },
       { id: 'id_pr3', user_id: U, client_id: 'id_c3', date: j(-40), heure: '09:00', type: 'Massage Signature', duree: 90, prix: 110, tips: 0, moyen_paiement: 'Carte bleue' },
-      { id: 'id_pr4', user_id: U, client_id: 'id_c1', date: j(-380), heure: '17:00', type: 'Massage Signature', duree: 60, prix: 75, tips: 0, moyen_paiement: 'Liquide' }
+      { id: 'id_pr4', user_id: U, client_id: 'id_c1', date: j(-380), heure: '17:00', type: 'Massage Signature', duree: 60, prix: 75, tips: 0, moyen_paiement: 'Liquide' },
+      // v1.5.0.0 : 2 seances d'un abonnement de 6, et 150 EUR pris sur un bon de 200
+      { id: 'id_pr5', user_id: U, client_id: 'id_c4', date: j(-50), heure: '10:00', type: 'Massage Signature', duree: 60, prix: 0, tips: 0, moyen_paiement: 'Bon cadeau', bon_cadeau_id: 'id_b4' },
+      { id: 'id_pr6', user_id: U, client_id: 'id_c4', date: j(-20), heure: '10:00', type: 'Massage Signature', duree: 60, prix: 0, tips: 0, moyen_paiement: 'Bon cadeau', bon_cadeau_id: 'id_b4' },
+      { id: 'id_pr7', user_id: U, client_id: 'id_c5', date: j(-15), heure: '16:00', type: 'Massage Signature', duree: 120, prix: 150, tips: 0, moyen_paiement: 'Bon cadeau', bon_cadeau_id: 'id_b5', montant_bon: 150 }
     ],
     depenses: [
       { id: 'id_d1', user_id: U, date: j(-13), categorie: 'Transport', montant: 12, fournisseur: 'Frais kilometriques', prestation_id: 'id_pr1' },
@@ -51,7 +59,10 @@
     bons_cadeaux: [
       { id: 'id_b1', user_id: U, montant: 80, date_achat: j(-60), date_debut: j(-60), date_expiration: j(120), statut: 'actif', moyen_paiement: 'Virement', beneficiaire_nom: 'Nina Test', beneficiaire_client_id: 'id_c3', acheteur_nom: 'Acheteur Fictif' },
       { id: 'id_b2', user_id: U, montant: 60, date_achat: j(-90), date_debut: j(-90), date_expiration: j(90), statut: 'utilise', moyen_paiement: 'Liquide', prestation_id: 'id_pr2', beneficiaire_client_id: 'id_c2' },
-      { id: 'id_b3', user_id: U, montant: 50, date_achat: j(-200), date_debut: j(-200), date_expiration: j(-15), statut: 'actif', moyen_paiement: 'Carte bleue', beneficiaire_nom: 'Ancienne Carte' }
+      { id: 'id_b3', user_id: U, montant: 50, date_achat: j(-200), date_debut: j(-200), date_expiration: j(-15), statut: 'actif', moyen_paiement: 'Carte bleue', beneficiaire_nom: 'Ancienne Carte' },
+      // v1.5.0.0 : un abonnement de 6 seances (2 faites) et un bon « montant » de 200 EUR (150 utilises)
+      { id: 'id_b4', user_id: U, nature: 'abonnement', seances: 6, montant: 430, description: 'Abonnement Signature 1 h, 6 mois', date_achat: j(-60), date_debut: j(-60), date_expiration: j(300), statut: 'actif', moyen_paiement: 'Carte bleue', beneficiaire_nom: 'Sarah Exemple', beneficiaire_client_id: 'id_c4', acheteur_nom: 'Acheteur Fictif' },
+      { id: 'id_b5', user_id: U, nature: 'montant', montant: 200, description: 'Bon d’une valeur de 200 €', date_achat: j(-30), date_debut: j(-30), date_expiration: j(150), statut: 'actif', moyen_paiement: 'Chèque', beneficiaire_nom: 'Julie Fictive', beneficiaire_client_id: 'id_c5', acheteur_nom: 'Acheteuse Fictive' }
     ],
     relances: [
       { id: 'id_rel1', user_id: U, client_id: 'id_c3', groupe: 'Massages', intervalle_jours: 28, relancee: false }

@@ -68,3 +68,17 @@ test('encaissePrestation : meme regle que encaissementsEntre, prestation par pre
   const somme = duMois.reduce((t, p) => t + E.encaissePrestation(p), 0);
   assert.equal(somme, E.encaisseDuMois(appData, '2026-10', { avecBons: false }).total);
 });
+
+test('v1.5.0.0 : bon « montant » insuffisant, le complement est encaisse avec son moyen', () => {
+  const p = { id: 'x', date: '2026-12-10', prix: 80, tips: 5, moyenPaiement: 'Bon cadeau', bonCadeauId: 'b', montantBon: 50, moyenComplement: 'Carte bleue' };
+  assert.equal(E.complementDe(p), 30);
+  assert.equal(E.encaissePrestation(p), 35);
+  const lignes = E.encaissementsEntre({ prestations: [p], bonsCadeaux: [] }, '2026-12-01', '2026-12-31');
+  const t = E.totaliserEncaissements(lignes);
+  assert.equal(t.total, 35);
+  assert.equal(t.parMoyen['Carte bleue'], 30);
+  assert.equal(t.tips, 5);
+  assert.equal(t.prestations, 35);
+  // seance d'abonnement (montantBon vide) : rien d'autre que les tips, comme avant
+  assert.equal(E.encaissePrestation({ ...p, montantBon: null, tips: 0 }), 0);
+});

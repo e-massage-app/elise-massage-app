@@ -67,3 +67,52 @@ test('ficheDuNom : nom exact d\'une seule fiche (casse, accents, espaces ignores
   assert.equal(B.ficheDuNom(clients, 'Zoé Exemple'), null);    // homonymes : pas devine
   assert.equal(B.ficheDuNom(clients, ''), null);
 });
+
+// ===== v1.5.0.0 : abonnements (seances) et bons « montant » (solde) =====
+const presta = (id, bonId, prix, montantBon, date = '2026-12-10') => ({ id, bonCadeauId: bonId, prix, montantBon, date });
+
+test('v1.5.0.0 : abonnement de 6 seances, le compteur se deduit des prestations liees', () => {
+  const bon = { id: 'b1', nature: 'abonnement', seances: 6, montant: 430, statut: 'actif' };
+  const ps = [presta('p1', 'b1', 80), presta('p2', 'b1', 80), presta('p3', 'autre', 80)];
+  const e = B.etatDuBon(bon, ps);
+  assert.equal(e.seancesUtilisees, 2);
+  assert.equal(e.seancesRestantes, 4);
+  assert.equal(e.epuise, false);
+  assert.equal(B.resumeDuBon(bon, ps), '2 séances sur 6');
+  assert.equal(B.statutApresUtilisation(bon, ps), 'actif');
+  const six = [1, 2, 3, 4, 5, 6].map(i => presta(`p${i}`, 'b1', 80));
+  assert.equal(B.statutApresUtilisation(bon, six), 'utilise');
+  assert.deepEqual(B.reglementAvecBon(bon, ps, 80), { montantBon: null, complement: 0 });
+});
+
+test('v1.5.0.0 : bon montant de 200 EUR, 150 utilises, il reste 50 ; un massage a 80 -> 50 bon + 30 complement', () => {
+  const bon = { id: 'b2', nature: 'montant', montant: 200, statut: 'actif' };
+  const ps = [presta('p1', 'b2', 150, 150)];
+  assert.equal(B.etatDuBon(bon, ps).solde, 50);
+  assert.equal(B.resumeDuBon(bon, ps), 'Reste 50\u00a0€ sur 200\u00a0€');
+  assert.deepEqual(B.reglementAvecBon(bon, ps, 80), { montantBon: 50, complement: 30 });
+  assert.deepEqual(B.reglementAvecBon(bon, ps, 30), { montantBon: 30, complement: 0 });
+  // modifier la prestation p1 : sa propre part ne compte pas
+  assert.deepEqual(B.reglementAvecBon(bon, ps, 120, 'p1'), { montantBon: 120, complement: 0 });
+  const tout = [...ps, presta('p2', 'b2', 80, 50)];
+  assert.equal(B.etatDuBon(bon, tout).solde, 0);
+  assert.equal(B.statutApresUtilisation(bon, tout), 'utilise');
+  assert.equal(B.resumeDuBon(bon, tout), 'Solde utilisé');
+});
+
+test('v1.5.0.0 : anciens bons (soin, ou marques utilises a la main) inchanges', () => {
+  const soin = { id: 'b3', statut: 'actif', montant: 80 };
+  assert.equal(B.etatDuBon(soin, []).seancesRestantes, 1);
+  assert.equal(B.statutApresUtilisation(soin, [presta('p1', 'b3', 80)]), 'utilise');
+  const main = { id: 'b4', nature: 'montant', montant: 200, statut: 'utilise' };
+  assert.equal(B.etatDuBon(main, []).solde, 0);
+  const vieux = { id: 'b5', nature: 'montant', montant: 100, statut: 'utilise', prestationId: 'p9' };
+  assert.equal(B.etatDuBon(vieux, [{ id: 'p9', prix: 100 }]).solde, 0); // lien porte par le bon, sans montantBon
+  assert.equal(B.statutApresUtilisation({ ...main, statut: 'rembourse' }, []), 'rembourse');
+});
+
+test('v1.5.0.0 : valeur restante a honorer (solde, part des seances restantes, soin entier)', () => {
+  assert.equal(B.valeurRestante({ id: 'a', nature: 'abonnement', seances: 6, montant: 430 }, [presta('p', 'a', 0), presta('q', 'a', 0)]), 286.67);
+  assert.equal(B.valeurRestante({ id: 'm', nature: 'montant', montant: 200 }, [presta('p', 'm', 150, 150)]), 50);
+  assert.equal(B.valeurRestante({ id: 's', montant: 80, statut: 'actif' }, []), 80);
+});

@@ -4,6 +4,8 @@
 //  - Prestation : prix + tips. Le prix d'une prestation reglee avec une carte
 //    cadeau ne compte pas (la carte a deja ete comptee a sa vente) ; ses tips,
 //    eux, sont de l'argent recu.
+//  - v1.5.0.0 : un bon « montant » peut ne payer qu'une partie (prestation.montantBon) ; le reste
+//    (complement = prix - montantBon) est de l'argent recu, avec prestation.moyenComplement.
 //  - Carte cadeau : son montant compte au mois de la vente. Un remboursement
 //    retire ce montant au mois du remboursement.
 // Avant cette version, chaque ecran avait sa propre formule (avec ou sans tips,
@@ -33,13 +35,19 @@ function montant(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
+// v1.5.0.0 : part d'une prestation reglee par bon qui a ete payee autrement (bon « montant » insuffisant)
+function complementDe(p) {
+  if (!estPayeeParBonCadeau(p) || p.montantBon == null || p.montantBon === '') return 0;
+  return Math.max(0, Math.round((montant(p.prix) - montant(p.montantBon)) * 100) / 100);
+}
+
 // Encaisse d'UNE prestation, hors notion de date : sert aux ecrans par
 // cliente (fiche, annuaire, Google Ads, canaux) qui ne decoupent pas par
 // periode. Meme regle que encaissementsEntre : prix + tips, ou tips seuls si
 // la prestation est reglee par carte cadeau.
 function encaissePrestation(p) {
   const tips = montant(p.tips);
-  return estPayeeParBonCadeau(p) ? tips : montant(p.prix) + tips;
+  return estPayeeParBonCadeau(p) ? tips + complementDe(p) : montant(p.prix) + tips;
 }
 
 // Moyen « d'ou vient l'argent » : les tips d'une prestation reglee par carte
@@ -51,7 +59,7 @@ function moyenNormalise(moyen) {
 /**
  * Liste des encaissements entre deux jours inclus ('YYYY-MM-DD').
  * Chaque ligne : { date, montant, moyen, source, ref }.
- * source : 'prestation' | 'tips-bon' | 'bon-vendu' | 'bon-rembourse' (montant negatif).
+ * source : 'prestation' | 'complement-bon' | 'tips-bon' | 'bon-vendu' | 'bon-rembourse' (montant negatif).
  * filtrePrestation (optionnel) : restreint les prestations (groupe, canal...).
  * avecBons (defaut true) : inclure ventes et remboursements de cartes cadeaux.
  */
@@ -67,6 +75,8 @@ function encaissementsEntre(appData, debut, fin, { filtrePrestation = null, avec
     if (filtrePrestation && !filtrePrestation(p)) return;
     const tips = montant(p.tips);
     if (estPayeeParBonCadeau(p)) {
+      const complement = complementDe(p);
+      if (complement > 0) lignes.push({ date: jourDe(p.date), montant: complement, moyen: moyenNormalise(p.moyenComplement), source: 'complement-bon', ref: p });
       if (tips > 0) lignes.push({ date: jourDe(p.date), montant: tips, moyen: 'Liquide', source: 'tips-bon', ref: p });
       return;
     }
@@ -99,6 +109,8 @@ function totaliserEncaissements(lignes) {
     if (l.source === 'prestation') {
       t.prestations += l.montant;
       t.tips += montant(l.ref.tips);
+    } else if (l.source === 'complement-bon') {
+      t.prestations += l.montant;
     } else if (l.source === 'tips-bon') {
       t.prestations += l.montant;
       t.tips += l.montant;
@@ -144,6 +156,7 @@ function derniersMois(moisFin, n) {
 const Encaissements = {
   MOYENS: MOYENS_ENCAISSEMENT,
   estPayeeParBonCadeau,
+  complementDe,
   jourDe,
   moisDe,
   montant,

@@ -747,6 +747,13 @@ function transformerEnPrestation(rdvId) {
     if (prix !== null) {
       prixAuto = prix;
     }
+
+    // v1.5.0.0 : RDV d'un bon « montant » : le vrai prix, paye par le bon dans la limite de son solde
+    // (encart de reglement) ; abonnement : la seance du jour (« seance 3 sur 6 »), prix offert comme avant
+    const bonRdv = rdv.bonCadeauId ? appData.bonsCadeaux?.find(b => b.id === rdv.bonCadeauId) : null;
+    const bonMontant = !!bonRdv && bonRdv.nature === 'montant';
+    const prixOffert = !!rdv.bonCadeauId && !bonMontant;
+    const etatBonRdv = bonRdv ? BonsCadeaux.etatDuBon(bonRdv, appData.prestations) : null;
     
     const modalHTML = `
       <h3>Transformer en prestation</h3>
@@ -809,8 +816,11 @@ function transformerEnPrestation(rdvId) {
             return `
             <div id="bon-cadeau-info" style="margin-top: 0.5rem; padding: 0.75rem; background: linear-gradient(135deg, #fff9e6, #fff); border-radius: 8px; border-left: 4px solid var(--beige-dore);">
               <strong>🎁 Bon cadeau lié</strong><br>
-              ${bonCadeau ? `<small style="color: var(--beige-dore); font-weight: 600;">Montant : ${bonCadeau.montant} €</small><br>` : ''}
-              <small style="color: var(--text-light);">Le prix sera enregistré comme "offert" (bon cadeau déjà payé).</small>
+              ${bonCadeau && etatBonRdv?.nature === 'abonnement' ? `<small style="color: var(--beige-dore); font-weight: 600;">📅 Abonnement : séance ${etatBonRdv.seancesUtilisees + 1} sur ${etatBonRdv.seances}</small><br>`
+                : bonCadeau && etatBonRdv?.nature === 'montant' ? `<small style="color: var(--beige-dore); font-weight: 600;">💶 Solde du bon : ${etatBonRdv.solde} € sur ${etatBonRdv.montant} €</small><br>`
+                : bonCadeau ? `<small style="color: var(--beige-dore); font-weight: 600;">Montant : ${bonCadeau.montant} €</small><br>` : ''}
+              <small style="color: var(--text-light);">${bonMontant ? 'Le bon paie dans la limite de son solde ; le reste se règle autrement.' : 'Le prix sera enregistré comme "offert" (bon cadeau déjà payé).'}</small>
+              ${bonMontant ? window.blocReglementBon() : ''}
             </div>
             `;
           })() : `<small style="color: var(--text-light); font-size: 0.8rem;">💡 Méthode utilisée par le client pour régler</small>`}
@@ -818,9 +828,9 @@ function transformerEnPrestation(rdvId) {
 
         <div class="form-row">
           <div class="form-group" id="prix-container">
-            <label style="color: var(--text-dark); font-weight: 500;">💶 Prix de la prestation (€) ${rdv.bonCadeauId ? '' : '*'}</label>
-            <input type="number" id="prestation-prix" step="0.01" min="0" ${rdv.bonCadeauId ? '' : 'required'} placeholder="${rdv.bonCadeauId ? 'Offert (bon cadeau)' : 'Saisissez le prix facturé au client'}" value="${rdv.bonCadeauId ? '0' : (prixAuto || '')}" style="padding: 0.75rem; border: 1px solid #ddd; border-radius: 6px; width: 100%; font-size: 1rem; ${rdv.bonCadeauId ? 'background: #f8f9fa;' : ''}">
-            <small id="prix-help" style="color: var(--text-light); font-size: 0.8rem;">${rdv.bonCadeauId ? '🎁 Offert via bon cadeau (déjà payé à l\'achat)' : (isPartnership ? '💡 Prix auto-calculé (votre part)' : '💡 Montant facturé au client')}</small>
+            <label style="color: var(--text-dark); font-weight: 500;">💶 Prix de la prestation (€) ${prixOffert ? '' : '*'}</label>
+            <input type="number" id="prestation-prix" step="0.01" min="0" ${prixOffert ? '' : 'required'} placeholder="${prixOffert ? 'Offert (bon cadeau)' : 'Saisissez le prix facturé au client'}" value="${prixOffert ? '0' : (prixAuto || '')}" style="padding: 0.75rem; border: 1px solid #ddd; border-radius: 6px; width: 100%; font-size: 1rem; ${prixOffert ? 'background: #f8f9fa;' : ''}">
+            <small id="prix-help" style="color: var(--text-light); font-size: 0.8rem;">${prixOffert ? '🎁 Offert via bon cadeau (déjà payé à l\'achat)' : bonMontant ? '🎁 Prix du soin : le bon en paie tout ou partie' : (isPartnership ? '💡 Prix auto-calculé (votre part)' : '💡 Montant facturé au client')}</small>
           </div>
           <div class="form-group">
             <label style="color: var(--text-dark); font-weight: 500;">💸 Tips reçus (€)</label>
@@ -847,6 +857,7 @@ function transformerEnPrestation(rdvId) {
     `;
     
     ModalManager.showModal('prestation-modal', modalHTML);
+    if (bonMontant) window.majReglementBon();
     
     // Focus sur le prix
     setTimeout(() => {

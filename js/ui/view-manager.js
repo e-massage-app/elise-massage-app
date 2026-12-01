@@ -1539,7 +1539,12 @@ function updatePrestationsTable() {
     if (isBonCadeau && prestation.bonCadeauId) {
       const bonCadeau = appData.bonsCadeaux?.find(b => b.id === prestation.bonCadeauId);
       if (bonCadeau) {
-        montantBonCadeau = bonCadeau.montant || 0;
+        // v1.5.0.0 : la valeur de CETTE seance, pas tout le bon : un bon « montant » vaut le prix (part du
+        // bon + reste paye en plus), un abonnement sa part par seance, un bon d'un soin tout son montant
+        const nature = bonCadeau.nature || 'soin';
+        montantBonCadeau = nature === 'montant' ? Number(prestation.prix) || 0
+          : nature === 'abonnement' ? (Number(bonCadeau.montant) || 0) / (Number(bonCadeau.seances) || 1)
+          : bonCadeau.montant || 0;
         margeEffective = montantBonCadeau + tips - fraisDeplacement;
       }
     }
@@ -2576,6 +2581,38 @@ function updateBonsCadeauxDisplay() {
   setupBonsCadeauxSearch();
 }
 
+// v1.5.0.0 : le compteur d'un abonnement (« 2 séances sur 6 », une pastille par seance) ou le solde
+// d'un bon « montant » (« Reste 50 € sur 200 € », une barre), puis la liste de ses utilisations.
+// Rien pour un bon d'un soin (une seule utilisation, deja affichee comme avant).
+function genererSuiviBonCadeau(bon, appData) {
+  const e = BonsCadeaux.etatDuBon(bon, appData.prestations);
+  if (e.nature === 'soin') return '';
+  const euros = n => `${Number(n).toFixed(Number.isInteger(Number(n)) ? 0 : 2).replace('.', ',')} €`;
+  const jauge = e.nature === 'abonnement'
+    ? `<div class="bon-suivi__pastilles" aria-hidden="true">${Array.from({ length: e.seances }, (_, i) =>
+        `<span class="${i < e.seancesUtilisees ? 'faite' : ''}"></span>`).join('')}</div>`
+    : `<div class="bon-suivi__barre" aria-hidden="true"><span style="width: ${e.montant > 0 ? Math.round(100 * e.solde / e.montant) : 0}%"></span></div>`;
+  const lignes = e.utilisations.map((p, i) => {
+    const soin = (appData.soins || []).find(s => s.id === p.soinId);
+    const libelle = soin ? soin.nom : (p.type || 'Prestation');
+    const detail = e.nature === 'abonnement'
+      ? `Séance ${i + 1}`
+      : `${euros(BonsCadeaux.partPayeeParBon(p))} pris sur le bon${Encaissements.complementDe(p) > 0
+          ? ` + ${euros(Encaissements.complementDe(p))} en ${p.moyenComplement || 'autre moyen'}` : ''}`;
+    return `<li><span>${DataManager.formatDate(p.date)}</span> <span>${libelle}</span> <span>${detail}</span></li>`;
+  }).join('');
+  return `
+    <div class="bon-suivi bon-suivi--${e.nature}">
+      <div class="bon-suivi__tete">
+        <strong>${e.nature === 'abonnement' ? '📅 Abonnement' : '💶 Bon montant'}</strong>
+        <span>${BonsCadeaux.resumeDuBon(bon, appData.prestations)}</span>
+      </div>
+      ${jauge}
+      ${lignes ? `<ul class="bon-suivi__liste">${lignes}</ul>` : '<p class="bon-suivi__vide">Pas encore utilisé</p>'}
+    </div>
+  `;
+}
+
 function generateBonCadeauCard(bon, bonsExpirantBientot = []) {
   const isExpireBientot = bonsExpirantBientot.some(b => b.id === bon.id);
   const joursRestants = Math.ceil((new Date(bon.dateExpiration) - new Date()) / (1000 * 60 * 60 * 24));
@@ -2641,20 +2678,26 @@ function generateBonCadeauCard(bon, bonsExpirantBientot = []) {
     }
   }
 
-  // Vérifier s'il y a un RDV planifié pour ce bon
+  // Vérifier s'il y a des RDV planifiés pour ce bon (v1.5.0.0 : plusieurs pour un abonnement)
   let rdvInfo = '';
   if (statut === 'actif') {
-    const rdvPlanifie = appData.rdv?.find(r => r.bonCadeauId === bon.id && r.statut === 'planifie');
-    if (rdvPlanifie) {
-      const clientRdv = appData.clients.find(c => c.id === rdvPlanifie.clientId);
+    const rdvPlanifies = (appData.rdv || [])
+      .filter(r => r.bonCadeauId === bon.id && r.statut === 'planifie')
+      .sort((a, b) => `${a.date} ${a.heure}`.localeCompare(`${b.date} ${b.heure}`));
+    if (rdvPlanifies.length) {
+      const clientRdv = appData.clients.find(c => c.id === rdvPlanifies[0].clientId);
       rdvInfo = `
         <div style="background: #e3f2fd; padding: 0.5rem; border-radius: 4px; margin-top: 0.5rem; font-size: 0.8rem; border-left: 3px solid #2196f3;">
-          📅 <strong>RDV planifié</strong> : ${DataManager.formatDate(rdvPlanifie.date)} à ${rdvPlanifie.heure}
+          📅 <strong>${rdvPlanifies.length > 1 ? `${rdvPlanifies.length} RDV planifiés` : 'RDV planifié'}</strong> :
+          ${rdvPlanifies.map(r => `${DataManager.formatDate(r.date)} à ${r.heure}`).join(', ')}
           ${clientRdv ? `<br>👤 ${clientRdv.prenom} ${clientRdv.nom}` : ''}
         </div>
       `;
     }
   }
+
+  // v1.5.0.0 : abonnement (seances) ou bon « montant » (solde) : ou en est le bon, et ses utilisations
+  const suiviInfo = genererSuiviBonCadeau(bon, appData);
 
   // Boutons d'action selon le statut
   let actionsHtml = '';
@@ -2706,6 +2749,7 @@ function generateBonCadeauCard(bon, bonsExpirantBientot = []) {
         </span>
       </div>
 
+      ${suiviInfo}
       ${utilisationInfo}
       ${rdvInfo}
 
@@ -3835,6 +3879,7 @@ function restoreAnalyticsTab() {
   setAnalyticsTab(cle);
 }
 
+window.genererSuiviBonCadeau = genererSuiviBonCadeau; // v1.5.0.0 (fiche du bon)
 window.ViewManager = {
   // Navigation
   showTab,

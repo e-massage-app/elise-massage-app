@@ -577,7 +577,9 @@ function setupFormListeners() {
           fraisDeplacement: parseFloat(document.getElementById('prestation-frais').value) || 0,
           moyenPaiement: moyenPaiement,
           bonCadeauId: bonCadeauId,
-          rdvId: rdvSourceId || null // v1.2.0.0 : lien stable prestation -> RDV
+          rdvId: rdvSourceId || null, // v1.2.0.0 : lien stable prestation -> RDV
+          // v1.5.0.0 : bon « montant » : part du bon et moyen du reste
+          ...(bonCadeauId && window.lireReglementBon ? window.lireReglementBon() : {})
         };
 
         // v1.2.0.0 : la prestation d'abord. Si son enregistrement echoue (deja
