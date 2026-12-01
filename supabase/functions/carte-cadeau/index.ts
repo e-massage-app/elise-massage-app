@@ -196,9 +196,10 @@ async function problemesImpression(carte: Record<string, string>) {
   });
 }
 
-// v1.4.2.0 : la date de fin du bon est imprimee en bas (« Expire le 25/05/2027 »)
-async function pdfDuBon(carte: Record<string, string>, expiration: string) {
-  return C.creerPdf({ PDFLib, fontkit }, await chargerRessources(), carte, expiration) as Promise<Uint8Array>;
+// v1.4.2.0 : la date de fin du bon est imprimee en bas (« Expire le 25/05/2027 ») ; 2026-12-01 : pour un
+// abonnement, la date limite pour commencer a la place (« Abonnement a commencer avant le ... »)
+async function pdfDuBon(carte: Record<string, string>, expiration: string, debutAvant: string | null) {
+  return C.creerPdf({ PDFLib, fontkit }, await chargerRessources(), carte, expiration, debutAvant) as Promise<Uint8Array>;
 }
 
 function base64(octets: Uint8Array): string {
@@ -227,12 +228,13 @@ const prefixe = (c: Commande) => (c.essai ? '[ESSAI] ' : '');
 const adresseElise = (c: Commande) => (c.essai ? c.email_reception : ELISE);
 const nomComplet = (prenom: string, nom: string) => `${prenom} ${nom}`.trim();
 
-function courrielAcheteur(c: Commande, fin: string, transaction: string, piece: Record<string, string>) {
+function courrielAcheteur(c: Commande, fin: string, transaction: string, piece: Record<string, string>, debutAvant: string | null) {
   const lignes: [string, string][] = [
     ['Pour', nomComplet(c.beneficiaire_prenom, c.beneficiaire_nom)],
     ['Soin', c.soin],
     ['Montant payé', `${euros(c.montant)} par carte bancaire`],
-    ['Valable jusqu’au', dateLisible(fin)],
+    // abonnement : la date limite pour commencer, comme sur le bon (la vraie fin ne parle a personne)
+    (debutAvant ? ['Première séance avant le', dateLisible(debutAvant)] : ['Valable jusqu’au', dateLisible(fin)]) as [string, string],
     ...(transaction ? [['Référence du paiement', transaction] as [string, string]] : []),
   ];
   const papier = c.papier
@@ -276,7 +278,7 @@ ${lignes.map(([k, v]) => `<tr><td style="padding:10px 14px;color:#6b6b70;font-si
   };
 }
 
-function courrielElise(c: Commande, fin: string, transaction: string, piece: Record<string, string>) {
+function courrielElise(c: Commande, fin: string, transaction: string, piece: Record<string, string>, debutAvant: string | null) {
   const texte = [
     'Bonjour Elise,', '',
     `Une carte cadeau vient d’être payée en ligne sur le site (${euros(c.montant)}, carte bancaire).`,
@@ -289,6 +291,7 @@ function courrielElise(c: Commande, fin: string, transaction: string, piece: Rec
     `Pour : ${nomComplet(c.beneficiaire_prenom, c.beneficiaire_nom)}${c.beneficiaire_telephone ? ` (${c.beneficiaire_telephone})` : ''}`,
     `Offert par : ${nomComplet(c.acheteur_prenom, c.acheteur_nom)}, ${c.acheteur_email}${c.acheteur_telephone ? `, ${c.acheteur_telephone}` : ''}`,
     `Bon envoyé à : ${c.email_reception}`,
+    ...(debutAvant ? [`Première séance avant le : ${dateLisible(debutAvant)}`] : []),
     `Valable jusqu’au : ${dateLisible(fin)}`,
     ...(c.message ? [`Message : ${c.message}`] : []),
     ...(c.remarques ? [`Remarques : ${c.remarques}`] : []),
@@ -382,6 +385,8 @@ async function creerBon(c: Commande, jour: string, fin: string, transaction: str
   ].join('\n');
   const carte = Object.fromEntries(C.CLES.map((cle: string) => [cle, C.typographier(c.carte[cle], C.CHAMPS[cle].multi)]));
   const beneficiaireClientId = await ficheBeneficiaire(c);
+  // 2026-12-01 : soin | montant | abonnement (+ ses seances), scripts/migration-bons-seances-solde.sql
+  const { nature, seances } = K.natureDuBon(c.soin);
   const { error } = await admin.from('bons_cadeaux').upsert({
     id: c.bon_cadeau_id,
     user_id: UTILISATRICE,
@@ -400,6 +405,8 @@ async function creerBon(c: Commande, jour: string, fin: string, transaction: str
     moyen_paiement: 'Carte bleue',
     notes,
     carte,
+    nature,
+    seances,
   }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) throw new Error(`bon non créé dans le logiciel (${error.message})`);
 }
@@ -434,12 +441,17 @@ async function livrer(c: Commande, paiement: Record<string, any>) {
 
   try {
     const jour = jourParis(new Date(prise.paye_le));
-    const fin = BonsCadeaux.ajouterMois(jour, await validiteMois());
+    // 2026-12-01 : un abonnement vaut 6 mois pour commencer + sa duree (decision d'Elise) ; le bon imprime
+    // la date limite pour commencer, le logiciel garde la vraie fin (jusqu'a la derniere seance)
+    const validite = await validiteMois();
+    const { nature, moisEnPlus } = K.natureDuBon(prise.soin);
+    const fin = BonsCadeaux.ajouterMois(jour, validite + moisEnPlus);
+    const debutAvant = nature === 'abonnement' ? BonsCadeaux.ajouterMois(jour, validite) : null;
     await creerBon(prise, jour, fin, transaction);
-    const pdf = await pdfDuBon(prise.carte, fin);
+    const pdf = await pdfDuBon(prise.carte, fin, debutAvant);
     const piece = { filename: C.nomDeFichier(prise.carte.pour, jour), content: base64(pdf) };
-    await envoyer(courrielAcheteur(prise, fin, transaction, piece), `carte-cadeau/${prise.id}/acheteur`);
-    await envoyer(courrielElise(prise, fin, transaction, piece), `carte-cadeau/${prise.id}/elise`);
+    await envoyer(courrielAcheteur(prise, fin, transaction, piece, debutAvant), `carte-cadeau/${prise.id}/acheteur`);
+    await envoyer(courrielElise(prise, fin, transaction, piece, debutAvant), `carte-cadeau/${prise.id}/elise`);
     const { data: envoyee } = await admin.from('commandes_carte_cadeau')
       .update({ statut: 'envoyee', envoye_le: new Date().toISOString(), erreur: null })
       .eq('id', prise.id).select('*').maybeSingle();

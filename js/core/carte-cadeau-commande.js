@@ -176,9 +176,28 @@ function ficheBeneficiaire(commande, clients) {
   };
 }
 
+/**
+ * 2026-12-01 (tasks/todo-abonnements-et-soldes.md) : ce qu'est le bon, lu dans le soin imprime (le nom
+ * publie par le site, src/data/soins.ts : nomBon, ou Carte.soinDeMontant) :
+ * - « Abonnement Signature 1 h, 3 mois » -> { nature: 'abonnement', seances: 3, moisEnPlus: 3 } : un
+ *   massage par mois ; le bon vaut 6 mois pour commencer + la duree de l'abonnement (decision d'Elise) ;
+ * - « Bon d'une valeur de 120 EUR » -> { nature: 'montant', seances: null, moisEnPlus: 0 } ;
+ * - un soin -> { nature: 'soin', seances: null, moisEnPlus: 0 }.
+ */
+function natureDuBon(soin) {
+  const s = texte(soin).replace(/^\[ESSAI\]\s*/, '');
+  const abonnement = /^Abonnement\s.*,\s*(\d{1,2})\s*mois$/i.exec(s);
+  if (abonnement) {
+    const mois = Number(abonnement[1]);
+    return { nature: 'abonnement', seances: mois, moisEnPlus: mois };
+  }
+  if (/^Bon d.une valeur de\s/i.test(s)) return { nature: 'montant', seances: null, moisEnPlus: 0 };
+  return { nature: 'soin', seances: null, moisEnPlus: 0 };
+}
+
 const CarteCadeauCommande = {
   LIMITES, lireCommande, statutSumup, origineConnue, refusPaiement, masquerEmail, nouvelleReference,
-  ficheBeneficiaire
+  ficheBeneficiaire, natureDuBon
 };
 
 racine.CarteCadeauCommande = CarteCadeauCommande;

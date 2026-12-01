@@ -42,10 +42,27 @@ const STYLE = {
 // Mesure a 2 400 dpi le 2026-11-25.
 const MENTION = { texte: 'Bon valable 6 mois', taille: 3.78 / 0.71, ligneDeBase: 276.42, fin: 234.0 };
 
+const jjmmaaaa = date => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(date || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+
 /** Texte de fin de validite : « Expire le 25/05/2027 » ; sans date valide, « Bon valable 6 mois ». */
 function mention(expiration) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(expiration || ''));
-  return m ? `Expire le ${m[3]}/${m[2]}/${m[1]}` : MENTION.texte;
+  const d = jjmmaaaa(expiration);
+  return d ? `Expire le ${d}` : MENTION.texte;
+}
+
+// Bon d'ABONNEMENT (2026-12-01, Jordan) : pas de « Expire le » (la vraie fin, 6 mois + la duree, ne parle
+// a personne) mais la date limite pour COMMENCER, sous « Evadez-vous le temps d'un massage. », dans le
+// style du texte d'Elise (aligne sur son bord gauche, 269 pt ; ligne de base a deux interlignes ; taille
+// reduite pour tenir dans la colonne). « Debut avant le... » ne tient pas en bas : il mordrait sur la fleur.
+const DEBUT = { x: 269.0, ligneDeBase: 243.0, taille: 5.85 };
+
+/** « Abonnement a commencer avant le 01/06/2027 » ; '' sans date valide. */
+function mentionDebut(debutAvant) {
+  const d = jjmmaaaa(debutAvant);
+  return d ? `Abonnement à commencer avant le ${d}` : '';
 }
 
 const CLES = ['offertPar', 'pour', 'soin', 'message'];
@@ -209,9 +226,10 @@ function problemes(compo, couvre) {
  * sur le site) : pdf-lib et fontkit sont fournis par l'appelant (navigateur ou serveur).
  * r : { modele, semi, fin, emoji } (octets du modele et des polices) + couvre(caractere, estEmoji).
  * expiration : date de fin du bon (AAAA-MM-JJ), imprimee en bas (v1.4.2.0).
+ * debutAvant : bon d'abonnement seulement, date limite pour commencer (AAAA-MM-JJ) : imprimee a la place.
  * Leve une erreur si un texte ne tient pas ou contient un caractere impossible a imprimer.
  */
-async function creerPdf({ PDFLib, fontkit }, r, textes, expiration) {
+async function creerPdf({ PDFLib, fontkit }, r, textes, expiration, debutAvant) {
   const { PDFDocument, rgb } = PDFLib;
   const doc = await PDFDocument.load(r.modele);
   doc.registerFontkit(fontkit);
@@ -241,11 +259,18 @@ async function creerPdf({ PDFLib, fontkit }, r, textes, expiration) {
       }
     });
   }
-  const texteMention = mention(expiration);
-  page.drawText(texteMention, {
-    x: boite.x + MENTION.fin - fin.widthOfTextAtSize(texteMention, MENTION.taille),
-    y: yPdf(MENTION.ligneDeBase), size: MENTION.taille, font: fin, color: couleur
-  });
+  const texteDebut = mentionDebut(debutAvant);
+  if (texteDebut) {
+    page.drawText(texteDebut, {
+      x: boite.x + DEBUT.x, y: yPdf(DEBUT.ligneDeBase), size: DEBUT.taille, font: fin, color: couleur
+    });
+  } else {
+    const texteMention = mention(expiration);
+    page.drawText(texteMention, {
+      x: boite.x + MENTION.fin - fin.widthOfTextAtSize(texteMention, MENTION.taille),
+      y: yPdf(MENTION.ligneDeBase), size: MENTION.taille, font: fin, color: couleur
+    });
+  }
 
   doc.setTitle(`Bon cadeau${textes.pour ? ` pour ${textes.pour}` : ''}`);
   doc.setAuthor('Elise Massage & Bien-être');
@@ -261,9 +286,9 @@ function nomDeFichier(pour, jour) {
 }
 
 const BonCadeauCarte = {
-  PAGE, CHAMPS, STYLE, MENTION, CLES, EMOJIS,
+  PAGE, CHAMPS, STYLE, MENTION, DEBUT, CLES, EMOJIS,
   typographier, segments, introuvables, largeur, couper, ajuster, lignesDeBase,
-  soinDeMontant, textesParDefaut, composer, problemes, creerPdf, nomDeFichier, mention
+  soinDeMontant, textesParDefaut, composer, problemes, creerPdf, nomDeFichier, mention, mentionDebut
 };
 
 racine.BonCadeauCarte = BonCadeauCarte;

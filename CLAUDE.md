@@ -106,6 +106,11 @@ de faire **Ctrl+Shift+R** (le cache HTTP du navigateur est distinct du cache du 
   ecrite par les fonctions Supabase (id fixe = pas de doublon), lue en temps reel par `js/ui/notifications.js`
   (regles pures `js/core/notifications-regles.js`, styles `css/entete.css`). `lien` : `{ onglet, bonId }` ouvre
   l'onglet et le bon. En-tete : ⚙ (Parametres, Exporter, Importer) et deconnexion en pictos
+- Abonnements et bons a seances / a solde (plan `tasks/todo-abonnements-et-soldes.md`) : colonnes
+  `bons_cadeaux.nature` (soin | montant | abonnement) + `seances`, `prestations.montant_bon` + `moyen_complement`
+  (`scripts/migration-bons-seances-solde.sql`, appliquee le 2026-12-01). Nature d'un bon paye en ligne lue dans
+  son nom (`natureDuBon`, js/core/carte-cadeau-commande.js) ; un abonnement vaut 6 mois pour commencer + sa duree,
+  le bon imprime « Abonnement a commencer avant le ... » (`mentionDebut`). Compteur et solde : v1.5.0.0
 - ApexCharts est charge SANS version (`cdn.jsdelivr.net/npm/apexcharts` = la derniere, 8.x en nov. 2026) :
   tout apercu doit charger la meme URL, sinon on teste une autre bibliotheque que celle du logiciel
 - `tests/` : `npm test` (Node, sans dependance) ; `tests/apercu-gestion.html` et `tests/apercu-analytics.html`
@@ -115,7 +120,7 @@ de faire **Ctrl+Shift+R** (le cache HTTP du navigateur est distinct du cache du 
 
 ## Versioning
 - Format : `X.Y.Z.W` ou X.Y = version PWA, Z.W = heritage version Electron
-- Version actuelle : `1.4.2.0` (date de fin imprimee sur le bon cadeau : « Expire le JJ/MM/AAAA »)
+- Version actuelle : `1.4.3.0` (abonnements : bons a seances `nature`/`seances`, « Abonnement a commencer avant le ... » sur le bon)
 - **OBLIGATOIRE** : a chaque modification demandee par l'utilisateur, proposer un bump de version et attendre validation
 - Mettre a jour la version dans 3 endroits : `package.json`, `index.html` (burger menu + footer)
 - Puis **`node scripts/estampiller-version.js`** : repose `?v=X.Y.Z.W` sur tous les

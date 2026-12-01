@@ -480,6 +480,9 @@ async function createBonCadeau(bonData) {
     dateUtilisation: null,
     forceUtilise: false,
     notes: bonData.notes || '',
+    // 2026-12-01 : soin | montant | abonnement (le choix dans la fenetre arrive avec la v1.5.0.0)
+    nature: bonData.nature || 'soin',
+    seances: bonData.seances ?? null,
     createdAt: new Date().toISOString()
   };
 

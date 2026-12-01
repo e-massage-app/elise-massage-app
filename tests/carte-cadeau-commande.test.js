@@ -169,3 +169,22 @@ test('fiche beneficiaire : prenom seul, telephone absent', () => {
   assert.equal(f.fiche.nom, null);
   assert.equal(f.fiche.telephone, null);
 });
+
+test('2026-12-01 : nature du bon lue dans le soin imprime (abonnement, montant, soin)', () => {
+  assert.deepEqual(K.natureDuBon('Abonnement Signature 1 h, 3 mois'), { nature: 'abonnement', seances: 3, moisEnPlus: 3 });
+  assert.deepEqual(K.natureDuBon('Abonnement Épaules, dos & nuque, 9 mois'), { nature: 'abonnement', seances: 9, moisEnPlus: 9 });
+  assert.deepEqual(K.natureDuBon('[ESSAI] Abonnement Signature 1 h, 6 mois'), { nature: 'abonnement', seances: 6, moisEnPlus: 6 });
+  assert.deepEqual(K.natureDuBon('Bon d’une valeur de 120\u00a0€'), { nature: 'montant', seances: null, moisEnPlus: 0 });
+  assert.deepEqual(K.natureDuBon('Massage Signature 60 min'), { nature: 'soin', seances: null, moisEnPlus: 0 });
+  assert.deepEqual(K.natureDuBon(''), { nature: 'soin', seances: null, moisEnPlus: 0 });
+});
+
+test('2026-12-01 : le nom d\'un abonnement venu du site redevient bien un abonnement (aller-retour)', () => {
+  const tarifs = { minimum: 50, montantAuChoix: 'Un montant au choix', options: [
+    { valeur: 'Abonnement Signature 1 h, 9 mois : 630 €', nom: 'Abonnement Signature 1 h, 9 mois', prix: 630 }] };
+  const { commande } = K.lireCommande({
+    beneficiaire: { prenom: 'Lou', nom: 'Martin' }, prestation: 'Abonnement Signature 1 h, 9 mois : 630 €',
+    acheteur: { prenom: 'Nath', nom: 'Durand', email: 'nath@exemple.fr' } }, tarifs);
+  assert.equal(commande.montant, 630);
+  assert.deepEqual(K.natureDuBon(commande.soin), { nature: 'abonnement', seances: 9, moisEnPlus: 9 });
+});

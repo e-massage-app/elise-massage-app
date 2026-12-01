@@ -43,7 +43,7 @@ function mesureApercu(texte, taille, emoji) {
   return contexte.measureText(texte).width * taille / 100;
 }
 
-function svgDuBon(compo, expiration) {
+function svgDuBon(compo, expiration, debutAvant) {
   let textes = '';
   for (const cle of C.CLES) {
     const r = compo[cle];
@@ -55,8 +55,12 @@ function svgDuBon(compo, expiration) {
       textes += `<text x="${x}" y="${r.lignesDeBase[i]}" font-size="${r.taille}">${morceaux}</text>`;
     });
   }
-  const m = C.MENTION;
-  textes += `<text x="${m.fin}" y="${m.ligneDeBase}" font-size="${m.taille}" font-family="BonMention" text-anchor="end">${esc(C.mention(expiration))}</text>`;
+  // Abonnement (2026-12-01) : la date limite pour commencer, sous « Evadez-vous... », a la place de « Expire le »
+  const debut = C.mentionDebut(debutAvant);
+  const m = debut ? C.DEBUT : C.MENTION;
+  textes += debut
+    ? `<text x="${m.x}" y="${m.ligneDeBase}" font-size="${m.taille}" font-family="BonMention">${esc(debut)}</text>`
+    : `<text x="${m.fin}" y="${m.ligneDeBase}" font-size="${m.taille}" font-family="BonMention" text-anchor="end">${esc(C.mention(expiration))}</text>`;
   return `<svg viewBox="0 0 ${C.PAGE.largeur} ${C.PAGE.hauteur}" fill="${COULEUR_CSS}" style="white-space: pre" aria-hidden="true">${textes}</svg>`;
 }
 
@@ -96,9 +100,9 @@ function chargerRessources() {
 
 // v1.3.0.0 : le dessin est dans js/core/bon-cadeau-carte.js, partage avec la fonction Supabase
 // « carte-cadeau » : un bon paye sur le site est identique a celui imprime ici
-async function creerPdf(textes, expiration) {
+async function creerPdf(textes, expiration, debutAvant) {
   const r = await chargerRessources();
-  return C.creerPdf({ PDFLib: window.PDFLib, fontkit: window.fontkit }, r, textes, expiration);
+  return C.creerPdf({ PDFLib: window.PDFLib, fontkit: window.fontkit }, r, textes, expiration, debutAvant);
 }
 
 function proposerFichier(octets, nom) {
@@ -135,6 +139,9 @@ function ouvrirBonCadeauPdf(bonId) {
     return c ? `${c.prenom || ''} ${c.nom || ''}`.trim() : '';
   };
   const textes = C.textesParDefaut(bon, { acheteur: nomFiche(bon.acheteurClientId), beneficiaire: nomFiche(bon.beneficiaireClientId) });
+  // Abonnement (2026-12-01) : a commencer dans le delai de validite des bons apres l'achat
+  const debutAvant = bon.nature === 'abonnement' && bon.dateAchat
+    ? BonsCadeaux.ajouterMois(bon.dateAchat, DataManager.getValiditeBonsCadeauxMois()) : null;
   const champ = (cle, libelle, html) => `
     <div class="form-group">
       <label for="bon-pdf-${cle}">${libelle}</label>
@@ -191,7 +198,7 @@ function ouvrirBonCadeauPdf(bonId) {
   const majApercu = () => {
     const compo = C.composer(lire(), mesureApercu);
     const zone = document.getElementById('bon-pdf-textes');
-    if (zone) zone.innerHTML = svgDuBon(compo, bon.dateExpiration);
+    if (zone) zone.innerHTML = svgDuBon(compo, bon.dateExpiration, debutAvant);
     let bloque = false;
     for (const cle of C.CLES) {
       const absents = couvre ? C.introuvables(compo[cle].texte, couvre) : [];
@@ -240,7 +247,7 @@ function ouvrirBonCadeauPdf(bonId) {
   });
   bouton.addEventListener('click', () => window.withButtonLoading(bouton, async () => {
     const valeurs = lire();
-    const octets = await creerPdf(valeurs, bon.dateExpiration);
+    const octets = await creerPdf(valeurs, bon.dateExpiration, debutAvant);
     const carte = Object.fromEntries(C.CLES.map(cle => [cle, C.typographier(valeurs[cle], C.CHAMPS[cle].multi)]));
     if (JSON.stringify(bon.carte || null) !== JSON.stringify(carte)) {
       await BusinessServices.enregistrerCarteBonCadeau(bon.id, carte);

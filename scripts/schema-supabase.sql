@@ -171,6 +171,8 @@ CREATE TABLE public.prestations (
   updated_at TIMESTAMPTZ DEFAULT now(),
   bon_cadeau_id TEXT,
   rdv_id TEXT,
+  montant_bon NUMERIC,            -- 2026-12-01 : part payee avec un bon « montant »
+  moyen_complement TEXT,          -- 2026-12-01 : moyen de paiement du reste
   CONSTRAINT prestations_pkey PRIMARY KEY (id),
   CONSTRAINT prestations_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id)
 );
@@ -231,6 +233,9 @@ CREATE TABLE public.bons_cadeaux (
   carte JSONB,  -- v1.2.1.0 : textes imprimes sur le bon (scripts/migration-bon-cadeau-carte.sql)
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now(),
+  -- 2026-12-01 (scripts/migration-bons-seances-solde.sql) : soin | montant | abonnement, seances d'un abonnement
+  nature TEXT NOT NULL DEFAULT 'soin' CONSTRAINT bons_cadeaux_nature_check CHECK (nature IN ('soin', 'montant', 'abonnement')),
+  seances INTEGER CONSTRAINT bons_cadeaux_seances_check CHECK (seances IS NULL OR seances BETWEEN 1 AND 24),
   CONSTRAINT bons_cadeaux_pkey PRIMARY KEY (id),
   CONSTRAINT bons_cadeaux_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id)
 );

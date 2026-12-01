@@ -120,3 +120,10 @@ test('v1.4.2.0 : la date de fin du bon est imprimee, « Bon valable 6 mois » sa
   assert.equal(B.mention(null), 'Bon valable 6 mois');
   assert.equal(B.mention('25/05/2027'), 'Bon valable 6 mois');
 });
+
+test('2026-12-01 : bon d\'abonnement, la date limite pour commencer remplace « Expire le »', () => {
+  assert.equal(B.mentionDebut('2027-06-01'), 'Abonnement à commencer avant le 01/06/2027');
+  assert.equal(B.mentionDebut(null), '');
+  assert.equal(B.mentionDebut('01/06/2027'), '');
+  assert.ok(B.DEBUT.x > 260 && B.DEBUT.ligneDeBase < B.MENTION.ligneDeBase);
+});
